@@ -1,0 +1,7 @@
+Dataset,Severity,Method,Forget Size,Acc Forget Before,Acc Forget After,Acc Retain Before,Acc Retain After,FS,RS,MIA AUC,Epsilon,Certified
+CICIDS2017,low,influence_functions,1,1.0,0.0,0.916,0.738,1.0,0.8057,0.5,3.0,False
+CICIDS2017,medium,gradient_ascent_ewc,1,1.0,0.0,0.9173,0.8948,1.0,0.9755,0.5,1.0284,True
+CICIDS2017,high,full_client_unlearning,887,0.9594,0.9526,0.914,0.9096,0.0071,0.9951,0.5296,0.8543,False
+UNSW-NB15,low,influence_functions,1,0.0,0.0,0.6683,0.6019,1.0,0.9005,0.5,3.0,True
+UNSW-NB15,medium,gradient_ascent_ewc,5,0.0,0.0,0.6454,0.6331,1.0,0.981,0.5,0.9428,True
+UNSW-NB15,high,full_client_unlearning,776,0.5554,0.3235,0.6625,0.7141,0.4176,1.0779,0.7195,0.8276,False

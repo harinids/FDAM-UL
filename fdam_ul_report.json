@@ -1,0 +1,104 @@
+[
+  {
+    "day": "Monday",
+    "pre_update_accuracy": 0.0,
+    "post_adaptation_accuracy": 1.0,
+    "adwin_drift_flagged": false
+  },
+  {
+    "day": "Tuesday",
+    "pre_update_accuracy": 0.5017543859649123,
+    "post_adaptation_accuracy": 1.0,
+    "adwin_drift_flagged": true,
+    "drift_delta": 0.4903508771929825,
+    "severity": "high",
+    "drifted_class": "FTP-Patator",
+    "drifted_soc": 0,
+    "unlearning_method": "full_client_unlearning",
+    "forget_set_size": 175,
+    "certificate": {
+      "forgetting_score": 0.0,
+      "retention_score": 1.0,
+      "mia_auc": 0.691358024691358,
+      "epsilon_forgetting_bound": 0.08860352173971481,
+      "thresholds": {
+        "fs_min": 0.5,
+        "rs_min": 0.85,
+        "mia_max": 0.65
+      },
+      "certified": false
+    }
+  },
+  {
+    "day": "Wednesday",
+    "pre_update_accuracy": 0.2897243107769424,
+    "post_adaptation_accuracy": 0.9994987468671679,
+    "adwin_drift_flagged": true,
+    "drift_delta": 0.4203007518796993,
+    "severity": "high",
+    "drifted_class": "DoS-GoldenEye",
+    "drifted_soc": 2,
+    "unlearning_method": "full_client_unlearning",
+    "forget_set_size": 274,
+    "certificate": {
+      "forgetting_score": 0.0036496350364964014,
+      "retention_score": 1.0,
+      "mia_auc": 0.5826666666666667,
+      "epsilon_forgetting_bound": 0.13437620674635262,
+      "thresholds": {
+        "fs_min": 0.5,
+        "rs_min": 0.85,
+        "mia_max": 0.65
+      },
+      "certified": false
+    }
+  },
+  {
+    "day": "Thursday",
+    "pre_update_accuracy": 0.3298245614035088,
+    "post_adaptation_accuracy": 1.0,
+    "adwin_drift_flagged": true,
+    "drift_delta": 0.39782790309106103,
+    "severity": "medium",
+    "drifted_class": "WebAttack-BruteForce",
+    "drifted_soc": 2,
+    "unlearning_method": "gradient_ascent_ewc",
+    "forget_set_size": 283,
+    "certificate": {
+      "forgetting_score": 1.0,
+      "retention_score": 1.0,
+      "mia_auc": 0.9651639344262295,
+      "epsilon_forgetting_bound": 0.8316282497392138,
+      "thresholds": {
+        "fs_min": 0.5,
+        "rs_min": 0.85,
+        "mia_max": 0.65
+      },
+      "certified": false
+    }
+  },
+  {
+    "day": "Friday",
+    "pre_update_accuracy": 0.39649122807017545,
+    "post_adaptation_accuracy": 0.9985964912280701,
+    "adwin_drift_flagged": true,
+    "drift_delta": 0.47380116959064333,
+    "severity": "high",
+    "drifted_class": "Bot",
+    "drifted_soc": 1,
+    "unlearning_method": "full_client_unlearning",
+    "forget_set_size": 614,
+    "certificate": {
+      "forgetting_score": 0.0,
+      "retention_score": 1.0012360939431397,
+      "mia_auc": 0.762458926615553,
+      "epsilon_forgetting_bound": 0.1795906270627155,
+      "thresholds": {
+        "fs_min": 0.5,
+        "rs_min": 0.85,
+        "mia_max": 0.65
+      },
+      "certified": false
+    }
+  }
+]

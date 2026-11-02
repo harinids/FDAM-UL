@@ -1,0 +1,5 @@
+Dataset,Method,Forget Size,FS,RS,MIA AUC,Epsilon,Certified
+CICIDS2017,Diagonal Fisher,5,1.0,0.105,0.5,225716842692.8685,False
+CICIDS2017,Exact Hessian,5,1.0,0.0993,0.5,1941.916,False
+UNSW-NB15,Diagonal Fisher,5,1.0,0.3539,0.5,24406.2457,False
+UNSW-NB15,Exact Hessian,5,1.0,0.3539,0.5,23819.9114,False

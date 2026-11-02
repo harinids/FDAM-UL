@@ -34,7 +34,7 @@ from verify import (accuracy, forgetting_score, retention_score,
                      stability_plasticity_controller)
 
 # ---- toggle between synthetic (default, no download needed) and real data ----
-USE_REAL_DATA = True
+USE_REAL_DATA = False
 REAL_CSV_DIR = "data/cicids2017_csv/"
 MAX_ROWS_PER_DAY = 8_000  # tuned for ~8GB RAM machines; raise once this runs cleanly
 
@@ -107,10 +107,18 @@ def main():
         misclassified_stream = (pre_update_preds != y_train_day).astype(float)  # in [0,1]
         drift_flagged = False
         t_adwin = time.time()
-        for si, err_bit in enumerate(misclassified_stream):
-            if adwin.update(float(err_bit)):
+        # Feed ADWIN per-batch mean error rate rather than one call per
+        # individual sample -- see experiments.py's detect_drift() for the
+        # full rationale. Combined with SimpleADWIN's own window cap +
+        # vectorized cut-point scan, this avoids the O(n^2)-ish blowup the
+        # original per-sample loop had on larger days.
+        ADWIN_BATCH_SIZE = 32
+        for start in range(0, len(misclassified_stream), ADWIN_BATCH_SIZE):
+            batch_err_rate = float(misclassified_stream[start:start + ADWIN_BATCH_SIZE].mean())
+            if adwin.update(batch_err_rate):
                 drift_flagged = True
-        log(f"  ...{day} ADWIN pass over {len(misclassified_stream)} samples done "
+        log(f"  ...{day} ADWIN pass over {len(misclassified_stream)} samples "
+            f"({(len(misclassified_stream)+ADWIN_BATCH_SIZE-1)//ADWIN_BATCH_SIZE} batches) done "
             f"({time.time()-t_adwin:.1f}s)")
         pre_update_acc = 1.0 - misclassified_stream.mean()
 
@@ -177,9 +185,16 @@ def main():
                     n_take = min(len(X_forget), len(hold_y))
                     fs = forgetting_score(model_before, server.global_model, X_forget, y_forget)
                     rs = retention_score(model_before, server.global_model, X_retain, y_retain)
+                    # Random subsample rather than a positional truncation --
+                    # X_forget/hold_X are not shuffled, so [:n_take] would
+                    # silently bias which forget-set/holdout members the MIA
+                    # attacker sees.
+                    mia_rng = np.random.default_rng(SEED + day_i)
+                    forget_take = mia_rng.choice(len(X_forget), size=n_take, replace=False)
+                    hold_take = mia_rng.choice(len(hold_y), size=n_take, replace=False)
                     mia_auc = membership_inference_attack(
-                        server.global_model, X_forget[:n_take], y_forget[:n_take],
-                        hold_X[:n_take], hold_y[:n_take], seed=SEED + day_i)
+                        server.global_model, X_forget[forget_take], y_forget[forget_take],
+                        hold_X[hold_take], hold_y[hold_take], seed=SEED + day_i)
                     eps_bound = epsilon_forgetting_bound(server.global_model, model_before)
                     cert = stability_plasticity_controller(fs, rs, mia_auc, eps_bound)
 

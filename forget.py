@@ -59,26 +59,40 @@ class AdaptiveForgetPolicy:
 
 
 def construct_forget_set(severity, drifted_class_idx, drifted_client_id,
-                          X_pool, y_pool, client_id_pool, top_k_fraction=0.1):
+                          X_pool, y_pool, client_id_pool, top_k_fraction=0.1,
+                          seed=0):
     """
     Given a severity tier and *which* class/client triggered the drift,
     return (forget_indices, retain_indices) into the pooled (X_pool, y_pool).
 
-    - "low"    -> Exact Forget: only the top-K most-recent samples of the
+    - "low"    -> Exact Forget: a random top-K-fraction sample of the
                    drifted class *from the drifted client* (tightest scope)
     - "medium" -> Expanded Forget: ALL samples of the drifted class, across
                    every client (not just the one that triggered it)
     - "high"   -> Full Forget: every sample belonging to the drifted client,
                    regardless of class
+
+    NOTE: earlier versions of this function selected the "low" tier via
+    `candidates[-k:]` as a proxy for "most recent". That assumed X_pool/
+    y_pool were ordered chronologically, which they are not anywhere in
+    this codebase (they're built by vstack-ing per-client arrays). That
+    made the "low" tier's selection effectively arbitrary rather than
+    principled. We now draw an unbiased random subsample instead -- still
+    not literally "most recent" (this codebase has no per-sample
+    timestamps to do that correctly), but at least not silently biased by
+    pooling order. If per-sample timestamps become available, swap this
+    for a true recency sort.
     """
     n = len(y_pool)
     all_idx = np.arange(n)
+    rng = np.random.default_rng(seed)
 
     if severity == "low":
         mask = (y_pool == drifted_class_idx) & (client_id_pool == drifted_client_id)
         candidates = all_idx[mask]
         k = max(1, int(len(candidates) * top_k_fraction))
-        forget_idx = candidates[-k:]  # "most recent" proxy (last-appended)
+        k = min(k, len(candidates))
+        forget_idx = rng.choice(candidates, size=k, replace=False) if k > 0 else candidates
     elif severity == "medium":
         mask = (y_pool == drifted_class_idx)
         forget_idx = all_idx[mask]

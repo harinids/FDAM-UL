@@ -1,0 +1,90 @@
+Loading caches...
+CICIDS2017: (26120, 78)   UNSW-NB15: (7097, 40)
+
+============================================================
+BASELINE COMPARISON — 3 methods x 2 datasets x 5 seeds
+============================================================
+
+============================================================
+  CICIDS2017
+============================================================
+
+  Seed=42 — training... done (5 ckpts)
+  Forget: class=2 n=1500 acc_before=0.999
+  [No Unlearning]    FS=0.0000 RS=1.0000 MIA=0.8063
+  [Naive Full Client] FS=1.0000 RS=1.0148 MIA=0.8063
+  [FDAM-UL (Ours)]   FS=1.0000 RS=1.0071 MIA=0.9302
+
+  Seed=123 — training... done (5 ckpts)
+  Forget: class=2 n=1500 acc_before=0.999
+  [No Unlearning]    FS=0.0000 RS=1.0000 MIA=0.8302
+  [Naive Full Client] FS=1.0000 RS=0.9163 MIA=0.4136
+  [FDAM-UL (Ours)]   FS=1.0000 RS=0.9184 MIA=0.7809
+
+  Seed=456 — training... done (5 ckpts)
+  Forget: class=2 n=1500 acc_before=0.999
+  [No Unlearning]    FS=0.0000 RS=1.0000 MIA=0.6130
+  [Naive Full Client] FS=1.0000 RS=1.0190 MIA=1.0000
+  [FDAM-UL (Ours)]   FS=1.0000 RS=1.0226 MIA=0.8266
+
+  Seed=789 — training... done (5 ckpts)
+  Forget: class=1 n=1500 acc_before=0.999
+  [No Unlearning]    FS=0.0000 RS=1.0000 MIA=0.5714
+  [Naive Full Client] FS=1.0000 RS=1.0398 MIA=0.6571
+  [FDAM-UL (Ours)]   FS=1.0000 RS=0.9581 MIA=0.3905
+
+  Seed=1024 — training... done (5 ckpts)
+  Forget: class=2 n=1500 acc_before=0.999
+  [No Unlearning]    FS=0.0000 RS=1.0000 MIA=0.8368
+  [Naive Full Client] FS=1.0000 RS=0.8852 MIA=0.6701
+  [FDAM-UL (Ours)]   FS=1.0000 RS=1.0091 MIA=0.8021
+
+============================================================
+  UNSW-NB15
+============================================================
+
+  Seed=42 — training... done (4 ckpts)
+  Forget: class=6 n=333 acc_before=0.859
+  [No Unlearning]    FS=0.0000 RS=1.0000 MIA=0.5492
+  [Naive Full Client] FS=1.0000 RS=0.9519 MIA=0.7333
+  [FDAM-UL (Ours)]   FS=1.0000 RS=1.0504 MIA=0.9302
+
+  Seed=123 — training... done (4 ckpts)
+  Forget: class=6 n=333 acc_before=0.868
+  [No Unlearning]    FS=0.0000 RS=1.0000 MIA=0.7130
+  [Naive Full Client] FS=1.0000 RS=0.9221 MIA=0.9043
+  [FDAM-UL (Ours)]   FS=1.0000 RS=1.0605 MIA=0.8673
+
+  Seed=456 — training... done (4 ckpts)
+  Forget: class=5 n=333 acc_before=0.904
+  [No Unlearning]    FS=0.0000 RS=1.0000 MIA=0.9907
+  [Naive Full Client] FS=0.6146 RS=1.0267 MIA=0.3963
+  [FDAM-UL (Ours)]   FS=1.0000 RS=1.0486 MIA=0.5759
+
+  Seed=789 — training... done (4 ckpts)
+  Forget: class=6 n=333 acc_before=0.898
+  [No Unlearning]    FS=0.0000 RS=1.0000 MIA=0.5587
+  [Naive Full Client] FS=1.0000 RS=1.1751 MIA=0.7778
+  [FDAM-UL (Ours)]   FS=1.0000 RS=1.1385 MIA=0.7556
+
+  Seed=1024 — training... done (4 ckpts)
+  Forget: class=6 n=333 acc_before=0.925
+  [No Unlearning]    FS=0.0000 RS=1.0000 MIA=0.5938
+  [Naive Full Client] FS=1.0000 RS=1.1574 MIA=0.7917
+  [FDAM-UL (Ours)]   FS=1.0000 RS=1.1119 MIA=0.5278
+
+============================================================
+SUMMARY — Mean +/- Std across 5 seeds
+============================================================
+   Dataset            Method                FS                RS               MIA            Epsilon
+CICIDS2017     No Unlearning 0.0000 +/- 0.0000 1.0000 +/- 0.0000 0.7315 +/- 0.1150  0.0000 +/- 0.0000
+CICIDS2017 Naive Full Client 1.0000 +/- 0.0000 0.9750 +/- 0.0620 0.7094 +/- 0.1927  1.7408 +/- 0.3744
+CICIDS2017    FDAM-UL (Ours) 1.0000 +/- 0.0000 0.9831 +/- 0.0390 0.7461 +/- 0.1850 12.1870 +/- 1.9045
+ UNSW-NB15     No Unlearning 0.0000 +/- 0.0000 1.0000 +/- 0.0000 0.6811 +/- 0.1655  0.0000 +/- 0.0000
+ UNSW-NB15 Naive Full Client 0.9229 +/- 0.1542 1.0466 +/- 0.1036 0.7207 +/- 0.1717  0.8054 +/- 0.1456
+ UNSW-NB15    FDAM-UL (Ours) 1.0000 +/- 0.0000 1.0820 +/- 0.0365 0.7314 +/- 0.1576  2.0660 +/- 0.2640
+
+Saved baseline_comparison_raw.csv
+Saved baseline_comparison_summary.csv
+
+Done
