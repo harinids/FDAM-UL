@@ -1,159 +1,175 @@
-# FDAM-UL: Federated Drift-Aware Machine Unlearning for IDS
+# FDAM-UL: Federated Drift-Aware Machine Unlearning
 
-A working, numpy-only reference implementation of the full FDAM-UL
-architecture: Data Prep -> Federated Learning Layer (SOCs, FedProx) ->
-Drift Detection (ADWIN + KS-test) -> Adaptive Forget Set Construction ->
-Machine Unlearning Engine (Influence Functions / Gradient Ascent+EWC / Full
-Client Unlearning) -> Verification & Certification (FS, RS, MIA, epsilon-bound).
+A framework for removing specific data from a federated model when the data distribution changes over time (concept drift). Built for network intrusion detection across multiple Security Operations Centres (SOCs).
 
-## Why numpy-only
+**Authors:** Godala Ashritha, Gokul S, Harini B, Dhruvi Jhajhri
 
-This was built in a sandbox with no internet access, so `torch` could not be
-installed. Every module is written with numpy/pandas/scipy/scikit-learn only
-(all pre-installed, no pip install needed). If you move this to a machine
-with internet, you can swap `model.py` for a `torch.nn.Module`-backed version
-that exposes the same interface (`forward`, `backward`, `get_flat_params`,
-`set_flat_params`, `clone`) and every other file works unchanged.
 
-## Files
+## The problem
 
-| File | Role in the architecture diagram |
-|---|---|
-| `data.py` | Data Preparation: harmonization, synthetic CICIDS2017 day-structure generator, Dirichlet non-IID SOC split |
-| `model.py` | The classifier itself (2-hidden-layer MLP), hand-rolled for gradient access |
-| `federated.py` | Federated Learning Layer: SOC clients, local FedProx training, weighted aggregation |
-| `drift.py` | Drift Detection Layer: `SimpleADWIN` (when), `measure_drift_magnitude` KS-test (how much = delta) |
-| `forget.py` | Forget Set Construction: `AdaptiveForgetPolicy` maps delta -> low/medium/high tier -> forget/retain index sets |
-| `unlearn.py` | Machine Unlearning Engine: `unlearn_exact_influence`, `unlearn_gradient_ascent_ewc`, `unlearn_full_client` |
-| `verify.py` | Verification & Certification: Forgetting Score, Retention Score, MIA, epsilon-forgetting bound, Forgetting Certificate |
-| `run_pipeline.py` | Orchestrator: runs the whole loop over CICIDS2017's Mon-Fri day structure |
+GDPR Article 17 says users can ask for their data to be forgotten. In federated learning the server never sees raw data, so it cannot just retrain on a cleaned dataset. Concept drift makes this harder: existing federated unlearning methods assume the data never changes, so they cannot target one time window.
 
-## Run it
+## Our approach: drift-segmented checkpointing
 
-```bash
-pip install -r requirements.txt   # only needed if these aren't already present
-python3 run_pipeline.py
+1. Train with FedProx across SOC clients.
+2. Detect drift with ADWIN and save a model checkpoint at every drift boundary.
+3. On an unlearning request for time window T, roll back to the checkpoint saved just before T.
+4. Apply Gradient Ascent + Elastic Weight Consolidation (GA+EWC) on the forget set.
+5. Continue training on all later windows, untouched.
+6. Verify with FS, RS, MIA and epsilon against null-calibrated thresholds.
+
+## Pipeline
+
+| Module | What it does | File |
+|---|---|---|
+| 1. Federated training | FedProx, Dirichlet non-IID splits | `federated.py`, `data.py` |
+| 2. Drift detection | ADWIN on the error stream, KS-test for severity | `drift.py` |
+| 3. Checkpoint manager | Saves model state at each drift boundary | `experiments_clean.py` |
+| 4. Unlearning | GA+EWC after rollback | `unlearn.py` |
+| 5. Verification | FS, RS, MIA AUC, epsilon | `verify.py` |
+
+## Repository structure
+
+```
+FDAM-UL/
+├── data/
+│   ├── cicids2017_csv/          # original CICIDS2017 CSVs (not included)
+│   └── unsw_nb15_csv/           # original UNSW-NB15 CSVs (not included)
+├── federated.py                 # SOCClient, FederatedServer (FedProx + FedAvg)
+├── data.py                      # Dirichlet client split
+├── drift.py                     # SimpleADWIN, KS drift magnitude
+├── unlearn.py                   # GA+EWC and other unlearning methods
+├── verify.py                    # FS, RS, confidence-based MIA, epsilon
+├── rebuild_cache.py             # builds CICIDS2017 cache (day-ordered)
+├── rebuild_unsw_final2.py       # builds UNSW-NB15 cache (File 1, 4 temporal chunks)
+├── experiments_clean.py         # main experiment, null calibration, node sensitivity
+├── baseline_comparison.py       # No Unlearning vs Naive Full Client vs FDAM-UL
+├── ewc_ablation.py              # lambda and steps ablation
+├── node_sensitivity_extended.py # 3 to 8 SOC clients, plots FS/RS/MIA
+└── *.csv, *.png                 # saved results and figures
 ```
 
-Produces `fdam_ul_report.json` with per-day drift events, chosen unlearning
-method, and the full verification certificate for each unlearning event.
+## Datasets
 
-## What the synthetic run demonstrates (already validated in this sandbox)
+Both datasets come from their official sources. Download them yourself and place the CSVs under `data/`.
 
-- Monday (benign-only) establishes baseline; Tue-Fri each introduce a new
-  attack family exactly as the real CICIDS2017 dataset does.
-- ADWIN correctly stays silent on Monday and fires on every subsequent day
-  (it monitors the CURRENT, pre-adaptation global model scoring each new
-  day's traffic one flow at a time -- this is what a deployed IDS actually
-  does, and it's what gives ADWIN enough per-sample stream points to reach
-  statistical confidence; a single loss value per federated round is NOT
-  enough data for a Hoeffding-bound detector).
-- KS-test delta correctly quantifies each day's shift magnitude.
-- Severity-routed unlearning behaves distinctly and informatively:
-  - **High severity (full client removal)** on Tue/Wed produced FS=0.000 --
-    i.e. removing one SOC's contribution did NOT erase the class knowledge,
-    because the Dirichlet split still gave other SOCs some samples of that
-    class. This is a genuine, reportable finding: full-client unlearning is
-    only effective when the target knowledge is concentrated in one client;
-    for distributed knowledge you need class-level (medium) unlearning
-    instead. Worth an explicit ablation in the paper.
-  - **Medium severity (gradient ascent + EWC)** on Thu/Fri produced FS=1.000
-    with RS>0.95 -- clean, targeted forgetting with minimal collateral
-    damage, exactly the intended behavior.
-  - Standalone test of **low severity (influence functions)** shows it works
-    but with a real stability-plasticity tradeoff (some retain-set accuracy
-    loss from the single first-order correction step) -- report this
-    explicitly as a known limitation of the cheap approximation.
-- MIA AUC values were consistently > 0.6, so `certified=False` under the
-  placeholder thresholds every time in this short 5-day run. This is
-  expected and correct behavior for the verifier (it's not supposed to
-  rubber-stamp everything) -- it means your real experiments need either
-  more unlearning steps/rounds, tighter thresholds calibration, or both,
-  before certification passes. Don't be alarmed if early real runs look the
-  same; tune `stability_plasticity_controller`'s thresholds against your
-  own acceptable-risk levels once you have a validation drift distribution.
+| | CICIDS2017 | UNSW-NB15 |
+|---|---|---|
+| Source | Univ. of New Brunswick, unb.ca/cic/datasets | Univ. of New South Wales, research.unsw.edu.au |
+| Rows used | 26,120 | 7,097 |
+| Features | 78 (none dropped) | 40 (none dropped) |
+| Classes | 15 | 9 |
+| Segments | 5 (Monday to Friday) | 4 (temporal chunks of File 1) |
+| KS drift between segments | 0.17 to 0.31 | 0.12 to 0.58 |
 
-## Known placeholders to calibrate before using results in the paper
+**Important notes**
 
-1. **`drift.classify_severity` static thresholds** (low=0.15, high=0.40) and
-   **`AdaptiveForgetPolicy`'s k_low/k_high** -- calibrate against a null
-   distribution of KS deltas from known-non-drift transitions.
-2. **`stability_plasticity_controller` certification thresholds**
-   (fs_min=0.5, rs_min=0.85, mia_max=0.65) -- set based on your actual
-   acceptable risk tolerance.
-3. **`epsilon_forgetting_bound`** is an empirical L2-parameter-distance proxy
-   to a retrain-from-scratch model, NOT a formal DP-style certified bound.
-   State this explicitly in the paper; a certified bound needs
-   Lipschitz/convexity assumptions this non-convex MLP doesn't satisfy.
-4. **Influence-function Hessian approximation** uses a diagonal empirical-
-   Fisher preconditioner (scalable, standard practice), not the true
-   Hessian. Flag as an approximation; consider a small-scale exact-Hessian
-   ablation if reviewers push on it.
+- Row order is preserved. Shuffling the data removes the drift, and ADWIN then correctly finds nothing.
+- UNSW-NB15 Files 2 to 4 have empty `attack_cat` labels. Only File 1 has class labels, so we split File 1 into 4 chunks by row order (PCAP capture order).
 
-## Next steps to plug in real data
+## Setup
 
-### CICIDS2017 (real) — fully implemented, tested against a mock dataset with the real quirks
-1. Download `MachineLearningCSV.zip` from https://www.unb.ca/cic/datasets/ids-2017.html
-2. Extract it to `fdam_ul/data/cicids2017_csv/` (or anywhere — just update `REAL_CSV_DIR`).
-3. Open `run_pipeline.py` and set:
-   ```python
-   USE_REAL_DATA = True
-   REAL_CSV_DIR = "data/cicids2017_csv/"   # path to your extracted folder
-   ```
-4. Run `python run_pipeline.py` (or `py run_pipeline.py` on Windows).
+```bash
+git clone https://github.com/Ashritha-Godala/FDAM-UL.git
+cd FDAM-UL
+pip install numpy pandas scipy scikit-learn matplotlib
+```
 
-`load_real_cicids2017()` in `data.py` handles the known real-world quirks
-automatically:
-- leading/trailing whitespace in column names
-- the duplicate "Fwd Header Length.1" column bug
-- Inf/NaN rows (dropped, with a count printed per file)
-- label-string inconsistencies across files, including the known encoding
-  glitch where "Web Attack – Brute Force" sometimes renders with a mangled
-  dash byte -- handled via punctuation-stripped fuzzy matching, not exact
-  string comparison
-- Thursday and Friday being split across 2-3 files each -- merged
-  automatically into single Thursday/Friday days
-- feature harmonization across all 8 files (uses the intersection of numeric
-  columns present in every file)
-- StandardScaler fit on Monday only (pure-benign baseline), applied to all
-  days -- this is deliberate: scaling parameters should reflect "normal"
-  traffic, not be contaminated by attack-day statistics
+The model is a two-layer MLP written in plain NumPy. No PyTorch needed.
 
-If a file has a differently-named label column (some redistributions use
-`" Label"` with a leading space, or `Label` without), just pass
-`label_col=...` to `load_real_cicids2017()` -- but you likely won't need to,
-since the loader already strips whitespace from every column name before
-matching.
+**Before you run:** several scripts contain a hardcoded path, `sys.path.insert(0, r'C:\Users\ASHRITHA\FDAM-UL')`. Change it to your local folder. The data paths in `rebuild_cache.py` and `rebuild_unsw_final2.py` also need updating.
 
-If your download doesn't include all 8 official files, the pipeline will
-skip missing days automatically (with a warning) and just run on however
-many days you do have.
+## How to run
 
-### UNSW-NB15 (separate, independent validation run -- per our design decision
-### NOT to merge feature schemas with CICIDS2017)
-1. Download from https://research.unsw.edu.au/projects/unsw-nb15-dataset
-2. Write a second small loader (`load_unsw_nb15(csv_dir)`) following the
-   same `(X, y)` contract.
-3. Since UNSW-NB15 has no native day-by-day attack rollout like CICIDS2017,
-   simulate drift via **class-incremental staging**: start federated rounds
-   with only the majority classes (Normal, Generic, Exploits, Fuzzers, DoS),
-   then introduce the rarer classes (Reconnaissance, Analysis, Backdoor,
-   Shellcode, Worms) in later rounds as "emerging attacks." This mirrors
-   what `run_pipeline.py` already does for CICIDS2017's days -- you can
-   copy `run_pipeline.py` to `run_pipeline_unsw.py` and replace the `days`
-   loop with a list of class-introduction stages.
-4. Run both pipelines independently (do NOT feed one model's weights into
-   the other, per our earlier design decision), and report results in a
-   side-by-side comparison table for the paper's generalizability claim.
+Run in this order:
 
-## Extending the unlearning engine
+```bash
+# 1. Build the temporal caches (one time)
+python rebuild_cache.py
+python rebuild_unsw_final2.py
 
-`unlearn.py` currently implements a diagonal-Fisher influence-function
-approximation, gradient-ascent+EWC, and literal client removal. If you want
-to add SISA-style sharded retraining as a fourth comparison baseline (useful
-for the "unlearning time vs. full retrain time" efficiency claim TIFS
-reviewers will expect), add a `unlearn_sisa_shard(...)` function that
-maintains per-shard checkpoints and only retrains the affected shard -- the
-`FederatedServer`/`SOCClient` classes already support running rounds over an
-arbitrary subset of clients (`active_client_ids`), which is most of what
-SISA needs.
+# 2. Main experiment: null calibration, 5 seeds, 5 vs 7 clients
+python experiments_clean.py
+
+# 3. Baseline comparison: 3 methods x 5 seeds x 2 datasets
+python baseline_comparison.py
+
+# 4. EWC ablation: lambda and steps
+python ewc_ablation.py
+
+# 5. Node sensitivity: 3 to 8 clients, saves a graph
+python node_sensitivity_extended.py
+```
+
+Step 1 writes `cicids_X.npy`, `cicids_y.npy`, `cicids_days.npy`, `unsw_X.npy`, `unsw_y.npy` and `unsw_files.npy`. Every experiment reads from these.
+
+## Default settings
+
+| Setting | Value |
+|---|---|
+| Clients | 5 SOCs, Dirichlet(alpha = 0.5) |
+| FedProx | mu = 0.01, lr = 0.08, 4 rounds per segment, 3 local epochs |
+| ADWIN | delta = 0.05, max window = 400 |
+| GA+EWC | lambda = 50, steps = 20, lr = 0.03 |
+| Seeds | 42, 123, 456, 789, 1024 |
+| Null calibration | 20 trials per dataset |
+
+## Metrics
+
+- **FS (Forgetting Score):** `(acc_before - acc_after) / acc_before` on the forget set. 1.0 means fully forgotten.
+- **RS (Retention Score):** `acc_retain_after / acc_retain_before`. Above 1.0 means retained accuracy improved.
+- **MIA AUC:** confidence-based membership inference. We use max softmax probability, not loss. Loss-based MIA gives a trivial 1.0 when accuracy on the forget set is 0 (loss becomes infinite).
+- **Epsilon:** L2 distance between the unlearned and original parameters. This is an empirical measure, **not** a formal differential privacy bound.
+
+A run is certified when FS and RS both pass thresholds calibrated from 20 random-noise trials (null mean plus or minus 2 standard deviations). MIA is reported as a diagnostic and does not gate certification.
+
+## Results
+
+**Main experiment (5 seeds)**
+
+| Dataset | FS | RS | MIA | Certified |
+|---|---|---|---|---|
+| CICIDS2017 | 1.000 ± 0.000 | 0.983 ± 0.039 | 0.729 ± 0.178 | 60% |
+| UNSW-NB15 | 1.000 ± 0.000 | 1.082 ± 0.037 | 0.741 ± 0.136 | 80% |
+
+**Baseline comparison (5 seeds)**
+
+| Dataset | Method | FS | RS |
+|---|---|---|---|
+| CICIDS2017 | No Unlearning | 0.000 ± 0.000 | 1.000 ± 0.000 |
+| CICIDS2017 | Naive Full Client | 1.000 ± 0.000 | 0.975 ± 0.062 |
+| CICIDS2017 | **FDAM-UL** | **1.000 ± 0.000** | 0.983 ± 0.039 |
+| UNSW-NB15 | No Unlearning | 0.000 ± 0.000 | 1.000 ± 0.000 |
+| UNSW-NB15 | Naive Full Client | 0.923 ± 0.154 | 1.047 ± 0.104 |
+| UNSW-NB15 | **FDAM-UL** | **1.000 ± 0.000** | 1.082 ± 0.037 |
+
+Naive full-client removal drops to FS = 0.615 on one UNSW seed (456).
+
+**Other experiments**
+
+- **Node sensitivity (3 to 8 clients, 3 seeds):** FS = 1.000 at every client count on both datasets.
+- **EWC ablation (seed 42):** FS = 1.000 for lambda in {10, 30, 50, 100} and steps in {10, 15, 20, 25}.
+
+Per-run numbers are in the CSV files in this repo.
+
+## How to read these results
+
+- **FS = 1.000 ± 0.000 is structural.** The forget class on CICIDS2017 appears only in the Friday segment, so rolling back to the Thursday checkpoint gives a model that never saw it. The zero standard deviation reflects this, not luck.
+- **MIA varies (0.43 to 0.95) even when FS = 1.000.** MIA picks up the confidence gap between the forgotten class and retained classes. It does not show that the model still knows the forgotten data.
+- **RS above 1.0 on UNSW-NB15** happens because removing the forgotten class reduces confusion with other classes.
+- **CICIDS2017 seed 123 fails the RS threshold (0.918).** This comes from an uneven Dirichlet split for that seed.
+
+## Limitations
+
+- No formal (epsilon, delta)-differential privacy guarantee. Epsilon here is an L2 distance. Formal certification is future work.
+- UNSW-NB15 uses File 1 only (7,097 rows), because the other files have no class labels.
+- Drift in both datasets is abrupt, between days or chunks. Gradual drift is not tested.
+- Node sensitivity uses 3 seeds, and the EWC ablation uses one seed (42).
+- The forget class is chosen by accuracy and concentration in the target segment, which suits classes confined to one segment.
+
+## Future work
+
+- Formal differential privacy certification.
+- Deeper models and heterogeneous client architectures.
+- Gradual and recurring drift.
+- Larger federations on real SOC traffic.
